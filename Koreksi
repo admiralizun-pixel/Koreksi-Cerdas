@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KoreksiCepat AI - Pemindai Lembar Jawaban Otomatis
+        dibuat oleh Septian Dwi Arnanda
+    </title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Animasi garis pemindai AI */
+        @keyframes scanLine {
+            0% { top: 0%; opacity: 0.85; }
+            50% { top: 96%; opacity: 1; }
+            100% { top: 0%; opacity: 0.85; }
+        }
+        .scanner-bar {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #2563eb, #60a5fa, transparent);
+            box-shadow: 0 0 16px #3b82f6;
+            animation: scanLine 2s infinite ease-in-out;
+        }
+        /* Bingkai panduan kamera */
+        .viewfinder-guide {
+            box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.45);
+        }
+        /* Custom scrollbar rapi untuk PC & HP */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ========================================== -->
+    <!-- HEADER APLIKASI (RESPONSIF HP & PC/LAPTOP) -->
+    <!-- ========================================== -->
+    <header class="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/15 p-2.5 rounded-xl backdrop-blur-sm border border-white/20">
+                    <i class="fa-solid fa-camera-retro text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="font-bold text-lg sm:text-xl leading-tight tracking-tight">KoreksiCepat AI</h1>
+                        <span class="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full">
+                            Desktop & Mobile
+                        </span>
+                    </div>
+                    <p class="text-xs text-blue-100">Pemindai Lembar Jawaban Otomatis • Deteksi Ketat Jawaban Ganda</p>
+                </div>
+            </div>
+
+            <!-- Info Statistik Cepat di PC/Laptop & Tombol Reset Aman -->
+            <div class="flex items-center space-x-3">
+                <div class="hidden md:flex items-center space-x-4 bg-white/10 px-4 py-1.5 rounded-xl border border-white/15 text-xs">
+                    <div>
+                        <span class="text-blue-200 block text-[10px]">Terkoreksi</span>
+                        <span id="header-total-students" class="font-bold text-sm">0 Siswa</span>
+                    </div>
+                    <div class="h-6 w-px bg-white/20"></div>
+                    <div>
+                        <span class="text-blue-200 block text-[10px]">Rata-rata Kelas</span>
+                        <span id="header-avg-score" class="font-bold text-sm">-</span>
+                    </div>
+                </div>
+
+                <!-- Tombol Reset 2-Langkah (Tanpa confirm() browser) -->
+                <button id="btn-reset-all" type="button" onclick="handleResetClick()" 
+                    class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 transition text-xs font-semibold flex items-center space-x-1.5 border border-white/20">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span id="reset-btn-label">Reset</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigasi Tab Khusus Layar HP / Tablet (< 1024px) -->
+        <nav class="lg:hidden flex border-t border-white/15 text-xs sm:text-sm font-medium bg-blue-800/30">
+            <button id="tab-kunci" type="button" onclick="switchMobileTab('kunci')" 
+                class="flex-1 py-3 text-center border-b-2 border-white bg-white/10 font-semibold transition">
+                <i class="fa-solid fa-key mr-1"></i> 1. Kunci
+            </button>
+            <button id="tab-scan" type="button" onclick="switchMobileTab('scan')" 
+                class="flex-1 py-3 text-center border-b-2 border-transparent text-blue-100 hover:text-white transition">
+                <i class="fa-solid fa-camera mr-1"></i> 2. Pindai & Nilai
+            </button>
+            <button id="tab-rekap" type="button" onclick="switchMobileTab('rekap')" 
+                class="flex-1 py-3 text-center border-b-2 border-transparent text-blue-100 hover:text-white transition">
+                <i class="fa-solid fa-table-list mr-1"></i> 3. Rekap (<span id="mobile-rekap-count">0</span>)
+            </button>
+        </nav>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- NOTIFIKASI TOAST (PENGGANTI ALERT)         -->
+    <!-- ========================================== -->
+    <div id="toast-box" class="hidden fixed bottom-6 right-4 sm:right-6 z-50 max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white px-4 py-3.5 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center space-x-3 transition-all duration-300">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-blue-400 text-lg shrink-0"></i>
+        <p id="toast-msg" class="text-xs sm:text-sm font-medium flex-1 leading-snug"></p>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- KONTEN UTAMA (WORKSTATION PC & MOBILE)     -->
+    <!-- ========================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- =================================================== -->
+            <!-- PANEL 1: PENGATURAN KUNCI JAWABAN (KOLOM KIRI PC)   -->
+            <!-- =================================================== -->
+            <section id="panel-kunci" class="block lg:block lg:col-span-4 bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
+                            <i class="fa-solid fa-key"></i>
+                        </span>
+                        <h2 class="font-bold text-slate-800 text-base">Kunci Jawaban</h2>
+                    </div>
+                    <span id="key-count-badge" class="text-[11px] font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full border border-blue-100">
+                        10 Soal
+                    </span>
+                </div>
+
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Atur kunci jawaban sebelum memindai. Jika kunci hanya 1 opsi (misal <code class="bg-slate-100 px-1 rounded text-slate-700">1. A</code>), siswa yang memilih lebih dari satu jawaban otomatis dinilai <strong>Salah</strong>.
+                </p>
+
+                <!-- Nama Ujian & KKM -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-3 mb-4">
+                    <div class="sm:col-span-2 lg:col-span-1 xl:col-span-2">
+                        <label for="exam-title" class="block text-xs font-semibold text-slate-700 mb-1">Nama Ujian / Mapel</label>
+                        <input type="text" id="exam-title" value="Ulangan Harian Matematika" oninput="syncExamMeta()"
+                            placeholder="Contoh: Kuis IPA Bab 3"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                    </div>
+                    <div>
+                        <label for="kkm-input" class="block text-xs font-semibold text-slate-700 mb-1">Nilai KKM</label>
+                        <input type="number" id="kkm-input" value="75" min="0" max="100" oninput="syncExamMeta()"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-center focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <!-- Pindai Kunci Jawaban via Foto / Kamera -->
+                <div id="key-upload-box"
+                    ondragover="handleKeyDragOver(event)" ondragleave="handleKeyDragLeave(event)" ondrop="handleKeyDrop(event)"
+                    class="mb-4 p-3.5 bg-blue-50/60 border border-dashed border-blue-200 rounded-2xl transition-colors">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-blue-900 flex items-center space-x-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles text-blue-600"></i>
+                            <span>Scan Kunci dari Foto / Kamera</span>
+                        </span>
+                        <span class="text-[10px] font-semibold text-blue-600 bg-white px-2 py-0.5 rounded-full border border-blue-100">
+                            Auto-Isi AI
+                        </span>
+                    </div>
+
+                    <p class="text-[11px] text-slate-600 mb-2.5 leading-snug">
+                        Foto kunci jawaban dari guru atau unggah beberapa foto halaman kunci sekaligus.
+                    </p>
+
+                    <!-- Input File Aksesibel untuk Kunci Jawaban -->
+                    <input type="file" id="key-gallery-input" accept="image/*" multiple class="sr-only" onchange="handleKeyImageSelect(event)">
+                    <input type="file" id="key-camera-input" accept="image/*" capture="environment" class="sr-only" onchange="handleKeyImageSelect(event)">
+
+                    <!-- Tombol Aksi Scan Kunci -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <label for="key-gallery-input"
+                            class="cursor-pointer py-2 px-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold rounded-xl text-[11px] transition flex items-center justify-center space-x-1 shadow-sm">
+                            <i class="fa-solid fa-images"></i>
+                            <span>Upload Foto</span>
+                        </label>
+                        <button type="button" onclick="startKeyLiveCamera()"
+                            class="py-2 px-2 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 font-semibold rounded-xl text-[11px] transition flex items-center justify-center space-x-1 shadow-sm">
+                            <i class="fa-solid fa-video text-blue-600"></i>
+                            <span>Kamera Live</span>
+                        </button>
+                        <label for="key-camera-input"
+                            class="cursor-pointer py-2 px-2 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 font-semibold rounded-xl text-[11px] transition flex items-center justify-center space-x-1 shadow-sm">
+                            <i class="fa-solid fa-camera text-emerald-600"></i>
+                            <span>Kamera HP</span>
+                        </label>
+                    </div>
+
+                    <!-- Kamera Langsung Khusus Kunci Jawaban -->
+                    <div id="key-live-camera-box" class="hidden mt-3 space-y-2">
+                        <div class="relative rounded-xl overflow-hidden bg-slate-950 aspect-[4/3] flex items-center justify-center border border-slate-300">
+                            <video id="key-live-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                            <div class="absolute inset-3 border-2 border-dashed border-amber-400/90 rounded-lg pointer-events-none flex items-end justify-center p-1.5">
+                                <span class="bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded-full">
+                                    Arahkan ke lembar kunci jawaban
+                                </span>
+                            </div>
+                            <div class="absolute top-2 left-2 right-2 flex justify-between items-center z-10">
+                                <button type="button" onclick="stopKeyLiveCamera()" title="Tutup Kamera Kunci"
+                                    class="w-7 h-7 rounded-full bg-slate-900/75 text-white text-xs flex items-center justify-center hover:bg-slate-900 transition">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                                <button type="button" onclick="switchKeyCameraFacing()"
+                                    class="px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[10px] font-medium flex items-center space-x-1 hover:bg-slate-900 transition">
+                                    <i class="fa-solid fa-camera-rotate"></i>
+                                    <span>Balik</span>
+                                </button>
+                            </div>
+                        </div>
+                        <button type="button" onclick="captureKeyLivePhoto()"
+                            class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center space-x-1.5">
+                            <i class="fa-solid fa-camera"></i>
+                            <span>Jepret & Ekstrak Kunci</span>
+                        </button>
+                    </div>
+
+                    <!-- Indikator Loading Ekstraksi Kunci -->
+                    <div id="key-scanning-status" class="hidden mt-3 p-2.5 bg-white rounded-xl border border-blue-200 flex items-center space-x-2.5 text-xs text-blue-800">
+                        <i class="fa-solid fa-spinner fa-spin text-blue-600 text-sm shrink-0"></i>
+                        <span id="key-scanning-text" class="font-semibold">AI sedang membaca foto kunci jawaban...</span>
+                    </div>
+                </div>
+
+                <!-- Textarea Daftar Kunci -->
+                <div class="mb-4">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="answer-key-input" class="block text-xs font-semibold text-slate-700">Daftar Kunci Jawaban</label>
+                        <button type="button" onclick="loadSampleKey()" class="text-xs text-blue-600 font-semibold hover:text-blue-700 hover:underline">
+                            Isi Contoh Soal
+                        </button>
+                    </div>
+                    <textarea id="answer-key-input" rows="10" oninput="updateKeyBadge(); saveStateToStorage();"
+                        placeholder="Contoh format:&#10;1. A&#10;2. C&#10;3. B&#10;4. D&#10;5. Fotosintesis"
+                        class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">1. A
+2. C
+3. B
+4. D
+5. A
+6. B
+7. C
+8. D
+9. A
+10. C</textarea>
+                    <div class="mt-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200/70 text-[11px] text-slate-500 space-y-1">
+                        <p><i class="fa-solid fa-shield-halved text-blue-600 mr-1"></i> <strong>Anti-Jawaban Ganda:</strong> Silangan/lingkaran ganda pada PG tunggal otomatis dianggap salah.</p>
+                        <p><i class="fa-solid fa-pen-nib text-amber-500 mr-1"></i> Mendukung Pilihan Ganda (A–E) maupun Isian Singkat.</p>
+                    </div>
+                </div>
+
+                <!-- Tombol Simpan Kunci -->
+                <button type="button" onclick="saveKeyAndProceed()" 
+                    class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-sm shadow-blue-200 transition flex items-center justify-center space-x-2 text-sm">
+                    <i class="fa-solid fa-check-circle"></i>
+                    <span>Terapkan Kunci Jawaban</span>
+                </button>
+            </section>
+
+            <!-- =================================================== -->
+            <!-- PANEL 2: PEMINDAI GAMBAR & HASIL KOREKSI (KANAN PC) -->
+            <!-- =================================================== -->
+            <section id="panel-scan" class="hidden lg:block lg:col-span-8 space-y-5">
+                
+                <!-- Banner Info Ujian Aktif & Shortcut PC -->
+                <div class="bg-white px-5 py-3.5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center space-x-3 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                        </div>
+                        <div class="truncate">
+                            <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Sesi Koreksi Aktif</p>
+                            <h2 id="display-exam-title" class="font-bold text-slate-800 text-sm sm:text-base truncate">Ulangan Harian Matematika</h2>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2 text-xs">
+                        <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                            <i class="fa-regular fa-keyboard mr-1.5 text-slate-400"></i> Bisa <kbd class="mx-1 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">Ctrl+V</kbd> gambar
+                        </span>
+                        <button type="button" onclick="switchMobileTab('kunci')" class="lg:hidden px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-100">
+                            Ubah Kunci
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Grid 2 Kolom di Laptop/PC: Kiri = Input Foto/Kamera, Kanan = Kartu Hasil Nilai -->
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                    
+                    <!-- SUB-KOLOM KIRI: AREA KAMERA / DRAG & DROP / PRATINJAU -->
+                    <div id="scanner-box-col" class="xl:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-expand text-blue-600"></i>
+                                <span>Input Lembar Jawaban</span>
+                            </h3>
+                            <span class="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">Mendukung Multi-Foto</span>
+                        </div>
+
+                        <!-- Input File Aksesibel (Mendukung Pilih Banyak Foto Sekaligus) -->
+                        <input type="file" id="camera-input" accept="image/*" capture="environment" class="sr-only" onchange="handleImageSelect(event)">
+                        <input type="file" id="gallery-input" accept="image/*" multiple class="sr-only" onchange="handleImageSelect(event)">
+
+                        <!-- PANEL ANTREAN MULTI-FOTO (BATCH QUEUE) -->
+                        <div id="batch-queue-panel" class="hidden mb-4 p-3 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center space-x-2 min-w-0">
+                                    <span id="batch-status-dot" class="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
+                                    <span id="batch-progress-text" class="text-xs font-bold text-slate-700 truncate">Antrean: 0 / 0 Selesai</span>
+                                </div>
+                                <div class="flex items-center space-x-1.5 shrink-0">
+                                    <label for="gallery-input" 
+                                        class="cursor-pointer px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold transition flex items-center space-x-1 shadow-sm">
+                                        <i class="fa-solid fa-plus"></i>
+                                        <span>Tambah Foto</span>
+                                    </label>
+                                    <button type="button" onclick="resetCurrentScan()" title="Bersihkan Antrean"
+                                        class="px-2 py-1 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 rounded-lg text-[11px] font-semibold transition">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Progress Bar -->
+                            <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="batch-progress-bar" class="h-full bg-blue-600 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+
+                            <!-- Daftar Thumbnail Antrean Lembar Jawaban -->
+                            <div id="batch-queue-list" class="flex space-x-2 overflow-x-auto pb-1 pt-0.5">
+                                <!-- Diisi secara dinamis via JS -->
+                            </div>
+                        </div>
+
+                        <!-- MODE A: KAMERA LANGSUNG (WEBCAM PC / KAMERA HP) -->
+                        <div id="live-camera-container" class="hidden space-y-3">
+                            <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] flex items-center justify-center border border-slate-300">
+                                <video id="live-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                                
+                                <!-- Panduan Bingkai Kertas -->
+                                <div class="absolute inset-5 border-2 border-dashed border-blue-400/90 rounded-xl pointer-events-none viewfinder-guide flex flex-col justify-between p-2.5">
+                                    <span class="bg-slate-900/80 text-white text-[10px] font-medium px-2.5 py-1 rounded-full self-center backdrop-blur-sm">
+                                        Arahkan lembar jawaban ke dalam bingkai
+                                    </span>
+                                    <span class="text-white/85 text-[10px] text-center drop-shadow">
+                                        Pastikan nomor & jawaban terlihat jelas
+                                    </span>
+                                </div>
+
+                                <!-- Tombol Kontrol Atas Kamera -->
+                                <div class="absolute top-3 left-3 right-3 flex justify-between items-center z-10">
+                                    <button type="button" onclick="stopLiveCamera(true)" title="Tutup Kamera"
+                                        class="w-9 h-9 rounded-full bg-slate-900/75 text-white flex items-center justify-center backdrop-blur-sm hover:bg-slate-900 transition">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                    <button type="button" onclick="switchCameraFacing()" 
+                                        class="px-3 py-1.5 rounded-full bg-slate-900/75 text-white text-xs font-medium flex items-center space-x-1.5 backdrop-blur-sm hover:bg-slate-900 transition">
+                                        <i class="fa-solid fa-camera-rotate"></i>
+                                        <span>Ganti Kamera</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button type="button" onclick="captureLivePhoto()" 
+                                class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md shadow-blue-200 transition flex items-center justify-center space-x-2 text-sm">
+                                <i class="fa-solid fa-camera"></i>
+                                <span>Jepret & Koreksi Otomatis</span>
+                            </button>
+                        </div>
+
+                        <!-- MODE B: DROPZONE / PILIH KAMERA / UPLOAD MULTI-FILE -->
+                        <div id="camera-placeholder" 
+                            ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)"
+                            class="border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-2xl p-6 text-center bg-slate-50/70 transition-colors">
+                            
+                            <div class="w-14 h-14 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-2xl">
+                                <i class="fa-solid fa-images"></i>
+                            </div>
+                            <h4 class="font-bold text-slate-800 text-sm sm:text-base mb-1">Foto atau Unggah Banyak Jawaban</h4>
+                            <p class="text-xs text-slate-500 mb-5 max-w-xs mx-auto leading-relaxed">
+                                Pilih <strong class="text-slate-700">banyak foto sekaligus</strong> dari galeri/folder, seret beberapa gambar ke kotak ini, gunakan kamera, atau tekan <strong class="text-slate-700">Ctrl+V</strong>.
+                            </p>
+
+                            <div class="space-y-2.5">
+                                <!-- Tombol Pilih Banyak File / Galeri -->
+                                <label for="gallery-input" 
+                                    class="cursor-pointer w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-sm shadow-blue-200 transition flex items-center justify-center space-x-2 text-sm">
+                                    <i class="fa-solid fa-folder-plus"></i>
+                                    <span>Pilih Banyak Foto / Galeri</span>
+                                </label>
+
+                                <!-- Tombol Kamera Langsung & Kamera Bawaan HP -->
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <button type="button" onclick="startLiveCamera()" 
+                                        class="py-2.5 px-3 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1.5 shadow-sm">
+                                        <i class="fa-solid fa-video text-blue-600"></i>
+                                        <span>Webcam / Live</span>
+                                    </button>
+                                    <label for="camera-input" 
+                                        class="cursor-pointer py-2.5 px-3 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1.5 shadow-sm">
+                                        <i class="fa-solid fa-camera text-emerald-600"></i>
+                                        <span>Kamera HP</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MODE C: PRATINJAU GAMBAR & OVERLAY SCANNING AI -->
+                        <div id="preview-container" class="hidden space-y-3">
+                            <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center min-h-[240px] max-h-[380px]">
+                                <img id="preview-image" src="" alt="Pratinjau Lembar Jawaban" class="w-full h-auto object-contain max-h-[380px]">
+                                
+                                <!-- Overlay Animasi Loading AI -->
+                                <div id="scanning-overlay" class="hidden absolute inset-0 bg-slate-900/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
+                                    <div class="scanner-bar"></div>
+                                    <div class="bg-slate-900/95 px-5 py-4 rounded-2xl border border-blue-500/40 flex flex-col items-center shadow-2xl text-center">
+                                        <i class="fa-solid fa-wand-magic-sparkles text-blue-400 text-2xl animate-bounce mb-2"></i>
+                                        <p id="scanning-overlay-title" class="font-bold text-sm">AI Sedang Mengoreksi...</p>
+                                        <p class="text-[11px] text-slate-300 mt-1">Memeriksa silangan ganda & mencocokkan kunci</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-2">
+                                <label for="gallery-input" 
+                                    class="cursor-pointer py-2.5 px-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1">
+                                    <i class="fa-solid fa-images"></i>
+                                    <span>+ Foto</span>
+                                </label>
+                                <button type="button" onclick="resetCurrentScan()" 
+                                    class="py-2.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1">
+                                    <i class="fa-solid fa-arrow-rotate-left"></i>
+                                    <span>Reset</span>
+                                </button>
+                                <button type="button" id="btn-grade" onclick="regradeActiveItem()" 
+                                    class="py-2.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs shadow-sm shadow-emerald-200 transition flex items-center justify-center space-x-1">
+                                    <i class="fa-solid fa-magnifying-glass-chart"></i>
+                                    <span>Ulangi</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUB-KOLOM KANAN: KARTU HASIL PENILAIAN OTOMATIS -->
+                    <div class="xl:col-span-6">
+                        
+                        <!-- Placeholder Sebelum Ada Hasil Koreksi (Agar Seimbang di PC/Laptop) -->
+                        <div id="result-empty-placeholder" class="hidden xl:flex flex-col items-center justify-center text-center bg-white p-8 rounded-2xl shadow-sm border border-slate-200/80 min-h-[340px]">
+                            <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mb-3">
+                                <i class="fa-solid fa-clipboard-check"></i>
+                            </div>
+                            <h4 class="font-bold text-slate-700 text-sm mb-1">Menunggu Lembar Jawaban</h4>
+                            <p class="text-xs text-slate-400 max-w-xs leading-relaxed">
+                                Hasil penilaian otomatis, skor akhir, dan rincian tiap nomor akan tampil di panel ini segera setelah gambar dipindai.
+                            </p>
+                        </div>
+
+                        <!-- Kartu Hasil Koreksi Aktif -->
+                        <div id="result-card" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden transition-all">
+                            <!-- Banner Skor -->
+                            <div id="score-banner" class="bg-gradient-to-r from-emerald-600 to-teal-600 p-4 sm:p-5 text-white flex items-center justify-between gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="text-[10px] uppercase tracking-wider font-bold bg-white/20 px-2.5 py-0.5 rounded-full">
+                                            Hasil Koreksi AI
+                                        </span>
+                                        <span id="kkm-status-pill" class="text-[10px] font-bold bg-white text-emerald-700 px-2 py-0.5 rounded-full">
+                                            Tuntas
+                                        </span>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label for="detected-student-name" class="text-[11px] text-white/85 block">Nama Siswa (Bisa diedit):</label>
+                                        <input type="text" id="detected-student-name" value="Siswa Tanpa Nama" oninput="handleStudentNameEdit(this.value)"
+                                            class="bg-white/15 border border-white/30 rounded-lg px-2.5 py-1.5 text-white font-bold text-sm sm:text-base focus:outline-none focus:bg-white/25 w-full mt-0.5">
+                                    </div>
+                                </div>
+                                <div class="text-center bg-white text-slate-800 px-4 py-3 rounded-2xl shadow-md shrink-0 min-w-[84px]">
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase block">Nilai</span>
+                                    <span id="final-score" class="text-3xl font-extrabold text-emerald-600 leading-none tabular-nums">0</span>
+                                </div>
+                            </div>
+
+                            <!-- Ringkasan Benar / Salah -->
+                            <div class="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/70 text-center py-2.5">
+                                <div>
+                                    <span class="text-[11px] text-slate-400 block">Total Soal</span>
+                                    <span id="stat-total" class="font-bold text-slate-700 text-sm sm:text-base tabular-nums">0</span>
+                                </div>
+                                <div>
+                                    <span class="text-[11px] text-emerald-600 block">Benar</span>
+                                    <span id="stat-correct" class="font-bold text-emerald-600 text-sm sm:text-base tabular-nums">0</span>
+                                </div>
+                                <div>
+                                    <span class="text-[11px] text-rose-500 block">Salah</span>
+                                    <span id="stat-wrong" class="font-bold text-rose-500 text-sm sm:text-base tabular-nums">0</span>
+                                </div>
+                            </div>
+
+                            <!-- Rincian Jawaban Per Nomor -->
+                            <div class="p-4">
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Rincian Per Nomor</h4>
+                                    <span class="text-[10px] text-slate-400">Klik status untuk koreksi manual</span>
+                                </div>
+
+                                <div id="details-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                                    <!-- Diisi secara dinamis via JS -->
+                                </div>
+
+                                <!-- Catatan Tambahan AI -->
+                                <div id="ai-notes-box" class="mt-3.5 p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-800 hidden">
+                                    <i class="fa-solid fa-triangle-exclamation mr-1.5 text-amber-500"></i>
+                                    <span id="ai-notes-text"></span>
+                                </div>
+
+                                <!-- Tombol Aksi Simpan & Lanjut -->
+                                <div class="mt-4 pt-3 border-t border-slate-100 flex space-x-2.5">
+                                    <button type="button" onclick="saveToRecap()" 
+                                        class="flex-1 py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold rounded-xl text-xs sm:text-sm shadow-sm shadow-blue-200 transition flex items-center justify-center space-x-1.5">
+                                        <i class="fa-solid fa-floppy-disk"></i>
+                                        <span id="save-recap-btn-label">Simpan ke Rekap</span>
+                                    </button>
+                                    <button type="button" onclick="nextStudent()" 
+                                        class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs sm:text-sm transition flex items-center space-x-1.5" 
+                                        title="Pindai Siswa Berikutnya">
+                                        <i class="fa-solid fa-plus"></i>
+                                        <span class="hidden sm:inline">Berikutnya</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- =================================================== -->
+            <!-- PANEL 3: REKAP NILAI KELAS (TABEL DESKTOP & HP)     -->
+            <!-- =================================================== -->
+            <section id="panel-rekap" class="hidden lg:block lg:col-span-12 bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <h2 class="font-bold text-slate-800 text-base sm:text-lg">Rekapitulasi Nilai Siswa</h2>
+                            <span id="rekap-count-pill" class="text-xs font-bold px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full">0</span>
+                        </div>
+                        <p id="recap-exam-subtitle" class="text-xs text-slate-500 mt-0.5">Ulangan Harian Matematika • KKM 75</p>
+                    </div>
+
+                    <!-- Tombol Ekspor (Salin Teks WA & Unduh CSV Excel) -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="copyRecapToClipboard()" 
+                            class="px-3.5 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Salin Teks (WA)</span>
+                        </button>
+                        <button type="button" onclick="exportRecapCSV()" 
+                            class="px-3.5 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                            <i class="fa-solid fa-file-csv"></i>
+                            <span>Unduh Excel (CSV)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Kontainer Daftar / Tabel Rekap -->
+                <div id="recap-container">
+                    <!-- Diisi secara dinamis via JS -->
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script>
+        // ==========================================
+        // STATE & KONFIGURASI APLIKASI
+        // ==========================================
+        const STORAGE_KEY = 'koreksicepat_ai_state_v2';
+
+        let activeMobileTab = 'kunci';
+        let scanQueue = [];
+        let activeQueueId = null;
+        let isQueueProcessing = false;
+        let userPinnedQueueItem = false;
+        let studentRecords = [];
+        let mediaStream = null;
+        let currentFacingMode = 'environment';
+        let keyMediaStream = null;
+        let keyFacingMode = 'environment';
+        let isKeyExtracting = false;
+        let toastTimeout = null;
+        let isResetArmed = false;
+        let resetConfirmTimeout = null;
+
+        function saveStateToStorage() {
+            try {
+                const state = {
+                    examTitle: document.getElementById('exam-title')?.value || '',
+                    kkm: document.getElementById('kkm-input')?.value || '75',
+                    answerKey: document.getElementById('answer-key-input')?.value || '',
+                    studentRecords
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (err) {
+                console.warn('Gagal menyimpan sesi ke localStorage:', err);
+            }
+        }
+
+        function loadStateFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const state = JSON.parse(raw);
+                if (typeof state.examTitle === 'string' && state.examTitle) {
+                    document.getElementById('exam-title').value = state.examTitle;
+                }
+                if (state.kkm !== undefined && state.kkm !== null) {
+                    document.getElementById('kkm-input').value = state.kkm;
+                }
+                if (typeof state.answerKey === 'string' && state.answerKey) {
+                    document.getElementById('answer-key-input').value = state.answerKey;
+                }
+                if (Array.isArray(state.studentRecords)) {
+                    studentRecords = state.studentRecords;
+                }
+            } catch (err) {
+                console.warn('Gagal memuat sesi dari localStorage:', err);
+            }
+        }
+
+        // ==========================================
+        // EKSTRAKSI KUNCI JAWABAN VIA FOTO / KAMERA
+        // ==========================================
+        async function startKeyLiveCamera() {
+            stopLiveCamera(true);
+            stopKeyLiveCamera();
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Browser tidak mendukung kamera langsung. Gunakan tombol Kamera HP atau Upload Foto.', 'info');
+                document.getElementById('key-camera-input').click();
+                return;
+            }
+
+            try {
+                keyMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: keyFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                });
+                const videoEl = document.getElementById('key-live-video');
+                videoEl.srcObject = keyMediaStream;
+                await videoEl.play();
+                document.getElementById('key-live-camera-box').classList.remove('hidden');
+            } catch (err) {
+                console.warn('Kamera kunci dibatasi:', err);
+                stopKeyLiveCamera();
+                showToast('Izin kamera dibatasi. Gunakan tombol "Kamera HP" atau "Upload Foto".', 'info');
+            }
+        }
+
+        function stopKeyLiveCamera() {
+            if (keyMediaStream) {
+                keyMediaStream.getTracks().forEach(track => track.stop());
+                keyMediaStream = null;
+            }
+            const videoEl = document.getElementById('key-live-video');
+            if (videoEl) videoEl.srcObject = null;
+            const boxEl = document.getElementById('key-live-camera-box');
+            if (boxEl) boxEl.classList.add('hidden');
+        }
+
+        async function switchKeyCameraFacing() {
+            keyFacingMode = keyFacingMode === 'environment' ? 'user' : 'environment';
+            await startKeyLiveCamera();
+        }
+
+        async function captureKeyLivePhoto() {
+            const videoEl = document.getElementById('key-live-video');
+            if (!videoEl || !videoEl.videoWidth) {
+                showToast('Kamera belum siap, tunggu sebentar.', 'error');
+                return;
+            }
+            const compressed = compressImageSource(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+            stopKeyLiveCamera();
+            await processKeyCompressedImages([compressed]);
+        }
+
+        function handleKeyDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('key-upload-box').classList.add('border-blue-500', 'bg-blue-100/70');
+        }
+
+        function handleKeyDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('key-upload-box').classList.remove('border-blue-500', 'bg-blue-100/70');
+        }
+
+        function handleKeyDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('key-upload-box').classList.remove('border-blue-500', 'bg-blue-100/70');
+            const files = e.dataTransfer?.files;
+            if (files && files.length > 0) {
+                processKeyFiles(files);
+            } else {
+                showToast('Harap seret file foto kunci jawaban (JPG/PNG).', 'error');
+            }
+        }
+
+        function handleKeyImageSelect(event) {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+            processKeyFiles(files);
+            event.target.value = '';
+        }
+
+        async function processKeyFiles(fileList) {
+            const imageFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showToast('Tidak ada file gambar valid yang dipilih.', 'error');
+                return;
+            }
+
+            const compressedList = [];
+            for (const file of imageFiles) {
+                try {
+                    const compressed = await readFileAndCompress(file);
+                    compressedList.push(compressed);
+                } catch (err) {
+                    console.warn('Gagal membaca foto kunci:', err);
+                }
+            }
+
+            if (compressedList.length > 0) {
+                await processKeyCompressedImages(compressedList);
+            }
+        }
+
+        async function processKeyCompressedImages(compressedList) {
+            if (isKeyExtracting) {
+                showToast('Proses pembacaan kunci sebelumnya masih berjalan...', 'info');
+                return;
+            }
+
+            isKeyExtracting = true;
+            const statusBox = document.getElementById('key-scanning-status');
+            const statusText = document.getElementById('key-scanning-text');
+            statusBox.classList.remove('hidden');
+
+            const mergedAnswers = new Map();
+            let detectedExamTitle = '';
+
+            try {
+                for (let i = 0; i < compressedList.length; i++) {
+                    statusText.textContent = compressedList.length > 1
+                        ? `AI sedang membaca foto kunci (${i + 1} dari ${compressedList.length})...`
+                        : 'AI sedang membaca foto kunci jawaban...';
+
+                    const extracted = await extractAnswerKeyFromImage(
+                        compressedList[i].base64,
+                        compressedList[i].mimeType
+                    );
+
+                    if (!detectedExamTitle && extracted.detectedTitle) {
+                        detectedExamTitle = extracted.detectedTitle.trim();
+                    }
+
+                    if (Array.isArray(extracted.answers)) {
+                        extracted.answers.forEach((item, idx) => {
+                            const rawNum = String(item.questionNumber || '').replace(/[^\d]/g, '') || String(mergedAnswers.size + idx + 1);
+                            const cleanAns = String(item.answer || '').trim();
+                            if (cleanAns) {
+                                mergedAnswers.set(rawNum, cleanAns);
+                            }
+                        });
+                    }
+                }
+
+                if (mergedAnswers.size === 0) {
+                    showToast('AI tidak menemukan daftar kunci jawaban pada foto. Pastikan tulisan/tanda terlihat jelas.', 'error');
+                    return;
+                }
+
+                // Urutkan berdasarkan nomor soal secara alami (1, 2, 3, ..., 10)
+                const sortedEntries = Array.from(mergedAnswers.entries()).sort((a, b) => {
+                    return parseInt(a[0], 10) - parseInt(b[0], 10);
+                });
+
+                const formattedKey = sortedEntries
+                    .map(([num, ans]) => `${num}. ${ans}`)
+                    .join('\n');
+
+                document.getElementById('answer-key-input').value = formattedKey;
+
+                // Isi otomatis nama ujian jika terdeteksi dan kolom masih default
+                const titleInput = document.getElementById('exam-title');
+                if (detectedExamTitle && (!titleInput.value.trim() || titleInput.value === 'Ulangan Harian Matematika')) {
+                    titleInput.value = detectedExamTitle;
+                }
+
+                updateKeyBadge();
+                syncExamMeta();
+                showToast(`Berhasil membaca ${sortedEntries.length} kunci jawaban dari foto! Periksa lalu klik Terapkan.`, 'success');
+            } catch (err) {
+                console.error('Gagal mengekstrak kunci jawaban:', err);
+                showToast('Gagal membaca foto kunci jawaban. Coba foto ulang dengan pencahayaan lebih jelas.', 'error');
+            } finally {
+                isKeyExtracting = false;
+                statusBox.classList.add('hidden');
+            }
+        }
+
+        async function extractAnswerKeyFromImage(base64Data, mimeType) {
+            const systemPrompt = `Anda adalah asisten pemindai kunci jawaban guru yang sangat teliti.
+Tugas Anda adalah mengekstrak daftar kunci jawaban dari foto yang diberikan.
+Foto kunci jawaban dapat berupa:
+1. Daftar teks/tulisan tangan/cetakan berisi nomor soal dan kunci (contoh: "1. A", "2) B", "3 - Fotosintesis").
+2. Lembar jawaban master yang telah disilang (X), dilingkari (O), dicentang (✓), atau diarsir oleh guru sebagai kunci jawaban.
+3. Lembar soal di mana pilihan jawaban yang benar dilingkari, digarisbawahi, ditebalkan, atau diberi tanda benar oleh guru.
+
+ATURAN EKSTRAKSI:
+- Ambil setiap nomor soal (angka saja, misal "1", "2") beserta jawaban benarnya.
+- Untuk soal pilihan ganda, tulis huruf opsi dengan huruf kapital (A, B, C, D, atau E).
+- Untuk soal isian singkat, tulis jawaban singkat yang tepat dan jelas.
+- Jika terdapat judul mata pelajaran/ujian di bagian atas lembar kunci, sertakan pada detectedTitle (kosongkan jika tidak ada).`;
+
+            const userPrompt = 'Baca dan ekstrak seluruh nomor soal beserta kunci jawabannya dari foto terlampir.';
+
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { text: userPrompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            detectedTitle: { type: 'STRING' },
+                            answers: {
+                                type: 'ARRAY',
+                                items: {
+                                    type: 'OBJECT',
+                                    properties: {
+                                        questionNumber: { type: 'STRING' },
+                                        answer: { type: 'STRING' }
+                                    },
+                                    required: ['questionNumber', 'answer']
+                                }
+                            }
+                        },
+                        required: ['answers']
+                    }
+                }
+            };
+
+            const result = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const rawJsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJsonText) throw new Error('Respon AI kosong saat membaca kunci.');
+            return JSON.parse(rawJsonText);
+        }
+
+        // ==========================================
+        // NAVIGASI TAB MOBILE & NOTIFIKASI TOAST
+        // ==========================================
+        function switchMobileTab(tabName) {
+            activeMobileTab = tabName;
+            if (tabName !== 'scan') {
+                stopLiveCamera(true);
+            }
+            if (tabName !== 'kunci') {
+                stopKeyLiveCamera();
+            }
+
+            const panels = ['kunci', 'scan', 'rekap'];
+            panels.forEach(name => {
+                const panelEl = document.getElementById(`panel-${name}`);
+                const tabEl = document.getElementById(`tab-${name}`);
+
+                if (name === tabName) {
+                    panelEl.classList.remove('hidden');
+                    panelEl.classList.add('block');
+                    if (tabEl) {
+                        tabEl.className = 'flex-1 py-3 text-center border-b-2 border-white bg-white/10 font-semibold transition';
+                    }
+                } else {
+                    panelEl.classList.add('hidden');
+                    panelEl.classList.remove('block');
+                    if (tabEl) {
+                        tabEl.className = 'flex-1 py-3 text-center border-b-2 border-transparent text-blue-100 hover:text-white transition';
+                    }
+                }
+            });
+        }
+
+        function showToast(message, type = 'info') {
+            const toastBox = document.getElementById('toast-box');
+            const toastIcon = document.getElementById('toast-icon');
+            const toastMsg = document.getElementById('toast-msg');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+
+            toastMsg.textContent = message;
+            if (type === 'success') {
+                toastIcon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg shrink-0';
+            } else if (type === 'error') {
+                toastIcon.className = 'fa-solid fa-circle-exclamation text-rose-400 text-lg shrink-0';
+            } else {
+                toastIcon.className = 'fa-solid fa-circle-info text-blue-400 text-lg shrink-0';
+            }
+
+            toastBox.classList.remove('hidden');
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.add('hidden');
+            }, 3500);
+        }
+
+        function syncExamMeta() {
+            const title = document.getElementById('exam-title').value.trim() || 'Ujian Tanpa Judul';
+            const kkm = parseInt(document.getElementById('kkm-input').value, 10) || 75;
+            document.getElementById('display-exam-title').textContent = title;
+            document.getElementById('recap-exam-subtitle').textContent = `${title} • KKM ${kkm}`;
+            saveStateToStorage();
+            const activeItem = getActiveQueueItem();
+            if (activeItem && activeItem.gradingResult) {
+                renderGradingResult(activeItem);
+            }
+            renderBatchQueue();
+            updateRecapUI();
+        }
+
+        function updateKeyBadge() {
+            const lines = document.getElementById('answer-key-input').value
+                .split('\n')
+                .map(l => l.trim())
+                .filter(l => l.length > 0);
+            document.getElementById('key-count-badge').textContent = `${lines.length} Soal`;
+        }
+
+        function loadSampleKey() {
+            document.getElementById('exam-title').value = 'Kuis Campuran IPA & Matematika';
+            document.getElementById('kkm-input').value = '75';
+            document.getElementById('answer-key-input').value = '1. A\n2. C\n3. B\n4. D\n5. A\n6. Fotosintesis\n7. 45 cm\n8. B\n9. C\n10. Soekarno';
+            updateKeyBadge();
+            syncExamMeta();
+            showToast('Contoh kunci jawaban berhasil dimuat.', 'success');
+        }
+
+        function saveKeyAndProceed() {
+            const keyText = document.getElementById('answer-key-input').value.trim();
+            if (!keyText) {
+                showToast('Daftar kunci jawaban tidak boleh kosong!', 'error');
+                document.getElementById('answer-key-input').focus();
+                return;
+            }
+            syncExamMeta();
+            showToast('Kunci jawaban diterapkan! Siap memindai lembar jawaban.', 'success');
+            if (window.innerWidth < 1024) {
+                switchMobileTab('scan');
+            }
+        }
+
+        // ==========================================
+        // KAMERA LANGSUNG, DRAG & DROP, PASTE CTRL+V
+        // ==========================================
+        async function startLiveCamera() {
+            stopKeyLiveCamera();
+            stopLiveCamera(false);
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Browser tidak mendukung kamera langsung. Silakan pilih file gambar.', 'info');
+                document.getElementById('camera-input').click();
+                return;
+            }
+
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: currentFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                };
+
+                mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+                const videoEl = document.getElementById('live-video');
+                videoEl.srcObject = mediaStream;
+                await videoEl.play();
+
+                document.getElementById('camera-placeholder').classList.add('hidden');
+                document.getElementById('preview-container').classList.add('hidden');
+                document.getElementById('live-camera-container').classList.remove('hidden');
+            } catch (err) {
+                console.warn('Akses kamera dibatasi:', err);
+                stopLiveCamera(true);
+                showToast('Izin kamera dibatasi browser. Gunakan tombol "Kamera HP" atau "Pilih File".', 'info');
+            }
+        }
+
+        function stopLiveCamera(showPlaceholder = true) {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            const videoEl = document.getElementById('live-video');
+            if (videoEl) videoEl.srcObject = null;
+            document.getElementById('live-camera-container').classList.add('hidden');
+            if (showPlaceholder && scanQueue.length === 0) {
+                document.getElementById('camera-placeholder').classList.remove('hidden');
+            }
+        }
+
+        async function switchCameraFacing() {
+            currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+            await startLiveCamera();
+        }
+
+        function captureLivePhoto() {
+            const videoEl = document.getElementById('live-video');
+            if (!videoEl || !videoEl.videoWidth) {
+                showToast('Kamera belum siap, tunggu sebentar.', 'error');
+                return;
+            }
+            const compressed = compressImageSource(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+            stopLiveCamera(false);
+            enqueueCompressedImage(compressed, `Kamera_${scanQueue.length + 1}.jpg`, false);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('camera-placeholder').classList.add('border-blue-500', 'bg-blue-50/70');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('camera-placeholder').classList.remove('border-blue-500', 'bg-blue-50/70');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('camera-placeholder').classList.remove('border-blue-500', 'bg-blue-50/70');
+            const files = e.dataTransfer?.files;
+            if (files && files.length > 0) {
+                enqueueFiles(files);
+            } else {
+                showToast('Harap seret file gambar (JPG/PNG).', 'error');
+            }
+        }
+
+        function setupClipboardPaste() {
+            window.addEventListener('paste', (e) => {
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                const pastedFiles = [];
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type.startsWith('image/')) {
+                        const file = items[i].getAsFile();
+                        if (file) pastedFiles.push(file);
+                    }
+                }
+                if (pastedFiles.length > 0) {
+                    e.preventDefault();
+                    if (window.innerWidth < 1024) switchMobileTab('scan');
+                    showToast(`${pastedFiles.length} gambar ditempel! Memulai koreksi...`, 'info');
+                    enqueueFiles(pastedFiles);
+                }
+            });
+        }
+
+        function handleImageSelect(event) {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+            enqueueFiles(files);
+            event.target.value = '';
+        }
+
+        function readFileAndCompress(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        resolve(compressImageSource(img, img.width, img.height));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function compressImageSource(sourceElement, origWidth, origHeight) {
+            const canvas = document.createElement('canvas');
+            const MAX_WIDTH = 1440;
+            let width = origWidth;
+            let height = origHeight;
+
+            if (width > MAX_WIDTH) {
+                height *= MAX_WIDTH / width;
+                width = MAX_WIDTH;
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(sourceElement, 0, 0, width, height);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            return {
+                dataUrl,
+                base64: dataUrl.split(',')[1],
+                mimeType: 'image/jpeg'
+            };
+        }
+
+        async function enqueueFiles(fileList) {
+            const imageFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showToast('Tidak ada file gambar valid yang dipilih.', 'error');
+                return;
+            }
+
+            const answerKey = document.getElementById('answer-key-input').value.trim();
+            if (!answerKey) {
+                showToast('Isi kunci jawaban terlebih dahulu sebelum mengunggah foto!', 'error');
+                if (window.innerWidth < 1024) switchMobileTab('kunci');
+                return;
+            }
+
+            const isBatchAddition = imageFiles.length > 1 || scanQueue.length > 0;
+            if (imageFiles.length > 1) {
+                showToast(`Memuat ${imageFiles.length} foto ke antrean koreksi otomatis...`, 'info');
+            }
+
+            userPinnedQueueItem = false;
+
+            for (let i = 0; i < imageFiles.length; i++) {
+                try {
+                    const compressed = await readFileAndCompress(imageFiles[i]);
+                    enqueueCompressedImage(compressed, imageFiles[i].name, isBatchAddition);
+                } catch (err) {
+                    console.warn('Gagal membaca salah satu gambar:', err);
+                }
+            }
+        }
+
+        function enqueueCompressedImage(compressed, fileName, autoSaveToRecap) {
+            const newItem = {
+                id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                fileName: fileName || `Lembar_${scanQueue.length + 1}`,
+                dataUrl: compressed.dataUrl,
+                base64: compressed.base64,
+                mimeType: compressed.mimeType,
+                status: 'queued',
+                gradingResult: null,
+                recordId: null,
+                autoSave: autoSaveToRecap
+            };
+
+            scanQueue.push(newItem);
+
+            // Jika lebih dari 1 foto di antrean, pastikan item pertama juga ikut auto-save
+            if (scanQueue.length > 1) {
+                scanQueue.forEach(item => {
+                    item.autoSave = true;
+                });
+            }
+
+            if (!activeQueueId) {
+                selectQueueItem(newItem.id, false);
+            }
+
+            renderBatchQueue();
+            processQueueWorker();
+        }
+
+        function getActiveQueueItem() {
+            return scanQueue.find(item => item.id === activeQueueId) || null;
+        }
+
+        function selectQueueItem(id, isManualClick = true) {
+            const item = scanQueue.find(q => q.id === id);
+            if (!item) return;
+
+            activeQueueId = id;
+            if (isManualClick) {
+                userPinnedQueueItem = true;
+            }
+
+            document.getElementById('camera-placeholder').classList.add('hidden');
+            document.getElementById('live-camera-container').classList.add('hidden');
+            document.getElementById('preview-container').classList.remove('hidden');
+            document.getElementById('preview-image').src = item.dataUrl;
+
+            const overlay = document.getElementById('scanning-overlay');
+            const overlayTitle = document.getElementById('scanning-overlay-title');
+            const idx = scanQueue.findIndex(q => q.id === id) + 1;
+
+            if (item.status === 'processing') {
+                overlayTitle.textContent = scanQueue.length > 1
+                    ? `Mengoreksi Lembar ${idx} dari ${scanQueue.length}...`
+                    : 'AI Sedang Mengoreksi...';
+                overlay.classList.remove('hidden');
+            } else {
+                overlay.classList.add('hidden');
+            }
+
+            if (item.status === 'done' && item.gradingResult) {
+                renderGradingResult(item);
+            } else {
+                document.getElementById('result-card').classList.add('hidden');
+                document.getElementById('result-empty-placeholder').classList.remove('hidden');
+            }
+
+            renderBatchQueue();
+        }
+
+        function renderBatchQueue() {
+            const panel = document.getElementById('batch-queue-panel');
+            const listEl = document.getElementById('batch-queue-list');
+            const progressText = document.getElementById('batch-progress-text');
+            const progressBar = document.getElementById('batch-progress-bar');
+            const statusDot = document.getElementById('batch-status-dot');
+
+            if (scanQueue.length === 0) {
+                panel.classList.add('hidden');
+                return;
+            }
+
+            panel.classList.remove('hidden');
+
+            const total = scanQueue.length;
+            const completed = scanQueue.filter(i => i.status === 'done' || i.status === 'error').length;
+            const percent = Math.round((completed / total) * 100);
+            const kkm = parseInt(document.getElementById('kkm-input').value, 10) || 75;
+
+            progressBar.style.width = `${percent}%`;
+
+            if (isQueueProcessing) {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-blue-600 animate-ping shrink-0';
+                progressText.textContent = `Memproses ${Math.min(completed + 1, total)} dari ${total} foto...`;
+            } else {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+                progressText.textContent = `Selesai: ${completed} / ${total} lembar terkoreksi`;
+            }
+
+            listEl.innerHTML = scanQueue.map((item, idx) => {
+                const isSelected = item.id === activeQueueId;
+                let badgeHtml = '';
+                if (item.status === 'queued') {
+                    badgeHtml = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">Antre</span>`;
+                } else if (item.status === 'processing') {
+                    badgeHtml = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-600 text-white animate-pulse">Scan...</span>`;
+                } else if (item.status === 'error') {
+                    badgeHtml = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-600 text-white">Gagal</span>`;
+                } else if (item.gradingResult) {
+                    const pass = item.gradingResult.score >= kkm;
+                    badgeHtml = `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
+                        pass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                    }">${item.gradingResult.score}</span>`;
+                }
+
+                const labelName = item.gradingResult?.studentName || `Foto #${idx + 1}`;
+
+                return `
+                <button type="button" onclick="selectQueueItem('${item.id}', true)"
+                    class="shrink-0 w-24 p-1.5 rounded-xl border text-left transition flex flex-col bg-white ${
+                        isSelected
+                            ? 'border-blue-600 ring-2 ring-blue-500/25 shadow-sm'
+                            : 'border-slate-200 hover:border-blue-300 opacity-85 hover:opacity-100'
+                    }">
+                    <div class="relative w-full h-14 rounded-lg overflow-hidden bg-slate-900 mb-1.5">
+                        <img src="${item.dataUrl}" alt="Foto ${idx + 1}" class="w-full h-full object-cover">
+                        <span class="absolute top-1 left-1 bg-slate-900/75 text-white text-[9px] font-bold px-1.5 rounded">
+                            #${idx + 1}
+                        </span>
+                        <div class="absolute bottom-1 right-1">
+                            ${badgeHtml}
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-semibold text-slate-700 truncate w-full">${escapeHtml(labelName)}</span>
+                </button>`;
+            }).join('');
+        }
+
+        function resetCurrentScan() {
+            stopLiveCamera(false);
+            scanQueue = [];
+            activeQueueId = null;
+            isQueueProcessing = false;
+            userPinnedQueueItem = false;
+
+            document.getElementById('batch-queue-panel').classList.add('hidden');
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('result-card').classList.add('hidden');
+            document.getElementById('result-empty-placeholder').classList.remove('hidden');
+            document.getElementById('camera-placeholder').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // PARSER KUNCI JAWABAN & VALIDASI ANTI-GANDA
+        // ==========================================
+        function parseAnswerKeyMap(keyText) {
+            const map = {};
+            const lines = keyText.split('\n').map(l => l.trim()).filter(Boolean);
+            lines.forEach((line, idx) => {
+                const match = line.match(/^(\d+)[\.\)\:\-\s]+(.+)$/);
+                const qNum = match ? match[1] : String(idx + 1);
+                const ans = match ? match[2].trim() : line;
+                // Cek apakah kunci dari guru memang sengaja meminta >1 jawaban (misal "A, C" atau "A & C")
+                const expectsMultiple = /^[A-Ea-e]\s*[,&\/]\s*[A-Ea-e]/.test(ans);
+                map[qNum] = { raw: ans, expectsMultiple };
+            });
+            return map;
+        }
+
+        function enforceSingleAnswerRule(gradedData, keyText) {
+            const keyMap = parseAnswerKeyMap(keyText);
+            if (!Array.isArray(gradedData.details)) return gradedData;
+
+            gradedData.details = gradedData.details.map(item => {
+                const qKey = String(item.questionNumber || '').replace(/[^\d]/g, '') || String(item.questionNumber);
+                const keyInfo = keyMap[qKey] || { expectsMultiple: false };
+                const ansStr = String(item.studentAnswer || '').trim();
+
+                // Deteksi apakah siswa menjawab >1 opsi pada soal pilihan ganda tunggal
+                const isExplicitMultiFlag = item.hasMultipleAnswers === true;
+                const looksLikeMultiOptions = !keyInfo.expectsMultiple && (
+                    /^[A-Ea-e]\s*[,&\/\+]\s*[A-Ea-e]/.test(ansStr) ||
+                    /^[A-Ea-e]\s+(dan|or|atau)\s+[A-Ea-e]$/i.test(ansStr) ||
+                    /^[A-Ea-e]{2,5}$/.test(ansStr)
+                );
+
+                if (!keyInfo.expectsMultiple && (isExplicitMultiFlag || looksLikeMultiOptions)) {
+                    item.isCorrect = false;
+                    item.hasMultipleAnswers = true;
+                    if (!ansStr.toLowerCase().includes('ganda')) {
+                        item.studentAnswer = `${ansStr} (Ganda)`;
+                    }
+                }
+                return item;
+            });
+
+            recalculateScores(gradedData);
+            return gradedData;
+        }
+
+        function recalculateScores(data) {
+            const total = data.details.length || data.totalQuestions || 1;
+            const correct = data.details.filter(d => d.isCorrect).length;
+            const wrong = total - correct;
+            data.totalQuestions = total;
+            data.correctCount = correct;
+            data.wrongCount = wrong;
+            data.score = Math.round((correct / total) * 100);
+        }
+
+        // ==========================================
+        // PROSES ANTREAN KOREKSI GEMINI AI VISION
+        // ==========================================
+        async function fetchWithRetry(url, options, retries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function processQueueWorker() {
+            if (isQueueProcessing) return;
+
+            const answerKey = document.getElementById('answer-key-input').value.trim();
+            if (!answerKey) {
+                showToast('Kunci jawaban masih kosong!', 'error');
+                if (window.innerWidth < 1024) switchMobileTab('kunci');
+                return;
+            }
+
+            isQueueProcessing = true;
+            const btnGrade = document.getElementById('btn-grade');
+            if (btnGrade) {
+                btnGrade.disabled = true;
+                btnGrade.classList.add('opacity-50');
+            }
+
+            let processedInBatch = 0;
+
+            try {
+                while (true) {
+                    const nextItem = scanQueue.find(item => item.status === 'queued');
+                    if (!nextItem) break;
+
+                    nextItem.status = 'processing';
+                    if (!userPinnedQueueItem || activeQueueId === nextItem.id) {
+                        selectQueueItem(nextItem.id, false);
+                    } else {
+                        renderBatchQueue();
+                    }
+
+                    try {
+                        const currentKey = document.getElementById('answer-key-input').value.trim();
+                        const gradedData = await gradeSingleImage(nextItem.base64, nextItem.mimeType, currentKey);
+                        nextItem.gradingResult = gradedData;
+                        nextItem.status = 'done';
+                        processedInBatch++;
+
+                        // Simpan otomatis ke Rekap jika mode multi-foto (batch)
+                        if (nextItem.autoSave || scanQueue.length > 1) {
+                            upsertRecordForQueueItem(nextItem);
+                        }
+
+                        if (!userPinnedQueueItem || activeQueueId === nextItem.id) {
+                            selectQueueItem(nextItem.id, false);
+                        } else {
+                            renderBatchQueue();
+                        }
+                    } catch (err) {
+                        console.error('Gagal mengoreksi item:', err);
+                        nextItem.status = 'error';
+                        if (activeQueueId === nextItem.id) {
+                            document.getElementById('scanning-overlay').classList.add('hidden');
+                        }
+                        renderBatchQueue();
+                    }
+                }
+            } finally {
+                isQueueProcessing = false;
+                if (btnGrade) {
+                    btnGrade.disabled = false;
+                    btnGrade.classList.remove('opacity-50');
+                }
+                renderBatchQueue();
+
+                if (processedInBatch > 1) {
+                    showToast(`Selesai! ${processedInBatch} lembar berhasil dikoreksi & masuk ke rekap.`, 'success');
+                } else if (processedInBatch === 1) {
+                    showToast('Koreksi selesai! Nilai berhasil dihitung.', 'success');
+                }
+            }
+        }
+
+        function regradeActiveItem() {
+            const activeItem = getActiveQueueItem();
+            if (!activeItem) {
+                showToast('Tidak ada foto yang dipilih untuk dikoreksi ulang.', 'error');
+                return;
+            }
+            activeItem.status = 'queued';
+            userPinnedQueueItem = true;
+            renderBatchQueue();
+            processQueueWorker();
+        }
+
+        async function gradeSingleImage(base64Data, mimeType, answerKey) {
+            const systemPrompt = `Anda adalah sistem koreksi lembar jawaban ujian sekolah yang sangat ketat dan akurat.
+ATURAN PENILAIAN WAJIB:
+1. Baca nama siswa yang tertulis di bagian atas kertas (jika tidak ada/tidak terbaca, isi "Siswa Tanpa Nama").
+2. Periksa setiap nomor soal secara cermat pada foto: baik tanda silang (X), lingkaran (O), centang (✓), arsiran, maupun tulisan tangan.
+3. ATURAN KETAT JAWABAN GANDA (SANGAT PENTING):
+   - Jika suatu nomor soal pada kunci jawaban hanya memiliki SATU jawaban benar (misal: "1. A"), namun siswa menandai/menyilang/melingkari/menulis LEBIH DARI SATU opsi jawaban sekaligus (misal: menyilang A dan B tanpa ada coretan pembatalan yang jelas), maka soal tersebut WAJIB DINILAI SALAH (isCorrect: false) dan set hasMultipleAnswers: true, MESKIPUN salah satu opsi yang dipilih adalah kunci jawaban!
+   - Tuliskan semua opsi yang dipilih siswa di field studentAnswer, misalnya "A, B".
+   - Jika siswa mencoret satu opsi sebagai tanda perbaikan (misalnya A dicoret penuh lalu B disilang rapi), maka anggap jawaban akhirnya adalah B (hasMultipleAnswers: false).
+4. Untuk soal isian singkat, toleransi perbedaan huruf kapital atau ejaan minor jika makna jawaban tepat.
+5. Jangan pernah menganggap benar jawaban yang kosong atau ragu-ragu ganda.`;
+
+            const userPrompt = `KUNCI JAWABAN GURU:\n${answerKey}\n\nPeriksa lembar jawaban siswa pada foto terlampir dengan sangat teliti mengikuti aturan ketat jawaban ganda.`;
+
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { text: userPrompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            studentName: { type: 'STRING' },
+                            score: { type: 'INTEGER' },
+                            totalQuestions: { type: 'INTEGER' },
+                            correctCount: { type: 'INTEGER' },
+                            wrongCount: { type: 'INTEGER' },
+                            notes: { type: 'STRING' },
+                            details: {
+                                type: 'ARRAY',
+                                items: {
+                                    type: 'OBJECT',
+                                    properties: {
+                                        questionNumber: { type: 'STRING' },
+                                        studentAnswer: { type: 'STRING' },
+                                        correctAnswer: { type: 'STRING' },
+                                        hasMultipleAnswers: { type: 'BOOLEAN' },
+                                        isCorrect: { type: 'BOOLEAN' }
+                                    },
+                                    required: ['questionNumber', 'studentAnswer', 'correctAnswer', 'hasMultipleAnswers', 'isCorrect']
+                                }
+                            }
+                        },
+                        required: ['studentName', 'score', 'totalQuestions', 'correctCount', 'wrongCount', 'details']
+                    }
+                }
+            };
+
+            const result = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const rawJsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJsonText) throw new Error('Respon AI kosong.');
+
+            const gradedData = JSON.parse(rawJsonText);
+            return enforceSingleAnswerRule(gradedData, answerKey);
+        }
+
+        // ==========================================
+        // RENDER HASIL & KOREKSI MANUAL PER NOMOR
+        // ==========================================
+        function handleStudentNameEdit(newName) {
+            const activeItem = getActiveQueueItem();
+            if (!activeItem || !activeItem.gradingResult) return;
+
+            activeItem.gradingResult.studentName = newName.trim() || 'Siswa Tanpa Nama';
+            renderBatchQueue();
+
+            if (activeItem.recordId) {
+                upsertRecordForQueueItem(activeItem);
+            }
+        }
+
+        function toggleQuestionStatus(index) {
+            const activeItem = getActiveQueueItem();
+            if (!activeItem || !activeItem.gradingResult || !activeItem.gradingResult.details[index]) return;
+
+            activeItem.gradingResult.details[index].isCorrect = !activeItem.gradingResult.details[index].isCorrect;
+            recalculateScores(activeItem.gradingResult);
+            renderGradingResult(activeItem);
+            renderBatchQueue();
+
+            if (activeItem.recordId) {
+                upsertRecordForQueueItem(activeItem);
+            }
+        }
+
+        function renderGradingResult(queueItem) {
+            const data = queueItem.gradingResult;
+            if (!data) return;
+
+            const kkm = parseInt(document.getElementById('kkm-input').value, 10) || 75;
+            const isPassing = data.score >= kkm;
+
+            const resultPlaceholder = document.getElementById('result-empty-placeholder');
+            const resultCard = document.getElementById('result-card');
+            const scoreBanner = document.getElementById('score-banner');
+            const finalScoreEl = document.getElementById('final-score');
+            const statusPill = document.getElementById('kkm-status-pill');
+            const saveBtnLabel = document.getElementById('save-recap-btn-label');
+
+            resultPlaceholder.classList.add('hidden');
+            resultCard.classList.remove('hidden');
+
+            document.getElementById('detected-student-name').value = data.studentName || 'Siswa Tanpa Nama';
+            finalScoreEl.textContent = data.score;
+            document.getElementById('stat-total').textContent = data.totalQuestions;
+            document.getElementById('stat-correct').textContent = data.correctCount;
+            document.getElementById('stat-wrong').textContent = data.wrongCount;
+
+            if (saveBtnLabel) {
+                saveBtnLabel.textContent = queueItem.recordId ? 'Tersimpan (Perbarui)' : 'Simpan ke Rekap';
+            }
+
+            if (isPassing) {
+                scoreBanner.className = 'bg-gradient-to-r from-emerald-600 to-teal-600 p-4 sm:p-5 text-white flex items-center justify-between gap-3';
+                finalScoreEl.className = 'text-3xl font-extrabold text-emerald-600 leading-none tabular-nums';
+                statusPill.className = 'text-[10px] font-bold bg-white text-emerald-700 px-2 py-0.5 rounded-full';
+                statusPill.textContent = `Tuntas (≥${kkm})`;
+            } else {
+                scoreBanner.className = 'bg-gradient-to-r from-rose-600 to-orange-600 p-4 sm:p-5 text-white flex items-center justify-between gap-3';
+                finalScoreEl.className = 'text-3xl font-extrabold text-rose-600 leading-none tabular-nums';
+                statusPill.className = 'text-[10px] font-bold bg-white text-rose-700 px-2 py-0.5 rounded-full';
+                statusPill.textContent = `Remedial (<${kkm})`;
+            }
+
+            const detailsList = document.getElementById('details-list');
+            detailsList.innerHTML = data.details.map((item, idx) => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl border text-xs transition ${
+                    item.isCorrect
+                        ? 'bg-emerald-50/60 border-emerald-200/80 text-slate-700'
+                        : 'bg-rose-50/60 border-rose-200/80 text-slate-700'
+                }">
+                    <div class="flex items-center space-x-2.5 min-w-0">
+                        <span class="w-6 h-6 rounded-lg font-bold flex items-center justify-center shrink-0 ${
+                            item.isCorrect ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                        }">${escapeHtml(item.questionNumber)}</span>
+                        <div class="truncate">
+                            <span class="text-slate-400 block text-[10px]">Jawaban Siswa</span>
+                            <span class="font-bold text-xs sm:text-sm">${escapeHtml(item.studentAnswer || '-')}</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2.5 shrink-0">
+                        ${!item.isCorrect ? `
+                            <div class="text-right">
+                                <span class="text-slate-400 block text-[10px]">Kunci</span>
+                                <span class="font-bold text-emerald-700">${escapeHtml(item.correctAnswer)}</span>
+                            </div>
+                        ` : ''}
+                        <button type="button" onclick="toggleQuestionStatus(${idx})" title="Klik untuk ubah Benar/Salah"
+                            class="px-2.5 py-1 rounded-lg font-semibold text-[11px] flex items-center space-x-1 border transition ${
+                                item.isCorrect
+                                    ? 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                    : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-100'
+                            }">
+                            <i class="fa-solid ${item.isCorrect ? 'fa-check' : 'fa-xmark'}"></i>
+                            <span>${item.isCorrect ? 'Benar' : 'Salah'}</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            const notesBox = document.getElementById('ai-notes-box');
+            const hasMultiWarning = data.details.some(d => d.hasMultipleAnswers);
+            let combinedNotes = (data.notes || '').trim();
+            if (hasMultiWarning && !combinedNotes.toLowerCase().includes('ganda')) {
+                combinedNotes = (combinedNotes ? combinedNotes + ' • ' : '') + 'Terdeteksi jawaban ganda pada beberapa nomor dan otomatis dinilai salah.';
+            }
+
+            if (combinedNotes) {
+                document.getElementById('ai-notes-text').textContent = combinedNotes;
+                notesBox.classList.remove('hidden');
+            } else {
+                notesBox.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // REKAP NILAI KELAS & EKSPOR (CSV / WA)
+        // ==========================================
+        function upsertRecordForQueueItem(queueItem) {
+            if (!queueItem || !queueItem.gradingResult) return;
+
+            const res = queueItem.gradingResult;
+            const studentName = (res.studentName || '').trim() || 'Siswa Tanpa Nama';
+            res.studentName = studentName;
+
+            if (queueItem.recordId) {
+                const existingIdx = studentRecords.findIndex(r => r.id === queueItem.recordId);
+                if (existingIdx !== -1) {
+                    studentRecords[existingIdx] = {
+                        ...studentRecords[existingIdx],
+                        name: studentName,
+                        score: res.score,
+                        correct: res.correctCount,
+                        wrong: res.wrongCount,
+                        total: res.totalQuestions
+                    };
+                    saveStateToStorage();
+                    updateRecapUI();
+                    return;
+                }
+            }
+
+            const newId = Date.now() + Math.floor(Math.random() * 10000);
+            queueItem.recordId = newId;
+            studentRecords.unshift({
+                id: newId,
+                name: studentName,
+                score: res.score,
+                correct: res.correctCount,
+                wrong: res.wrongCount,
+                total: res.totalQuestions,
+                time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            });
+
+            saveStateToStorage();
+            updateRecapUI();
+        }
+
+        function saveToRecap() {
+            const activeItem = getActiveQueueItem();
+            if (!activeItem || !activeItem.gradingResult) return;
+
+            const updatedName = document.getElementById('detected-student-name').value.trim() || 'Siswa Tanpa Nama';
+            activeItem.gradingResult.studentName = updatedName;
+
+            const wasAlreadySaved = Boolean(activeItem.recordId);
+            upsertRecordForQueueItem(activeItem);
+            renderGradingResult(activeItem);
+            renderBatchQueue();
+
+            showToast(
+                wasAlreadySaved
+                    ? `Data ${updatedName} (${activeItem.gradingResult.score}) diperbarui di rekap!`
+                    : `Nilai ${updatedName} (${activeItem.gradingResult.score}) tersimpan di rekap!`,
+                'success'
+            );
+        }
+
+        function nextStudent() {
+            resetCurrentScan();
+            if (window.innerWidth < 1024) {
+                switchMobileTab('scan');
+            }
+        }
+
+        function updateRecapUI() {
+            const kkm = parseInt(document.getElementById('kkm-input').value, 10) || 75;
+            const count = studentRecords.length;
+
+            document.getElementById('mobile-rekap-count').textContent = count;
+            document.getElementById('rekap-count-pill').textContent = `${count} Siswa`;
+            document.getElementById('header-total-students').textContent = `${count} Siswa`;
+
+            if (count > 0) {
+                const avg = (studentRecords.reduce((acc, r) => acc + r.score, 0) / count).toFixed(1);
+                document.getElementById('header-avg-score').textContent = avg;
+            } else {
+                document.getElementById('header-avg-score').textContent = '-';
+            }
+
+            const container = document.getElementById('recap-container');
+            if (count === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400">
+                        <i class="fa-regular fa-folder-open text-3xl mb-2 block"></i>
+                        <p class="text-sm font-medium text-slate-500">Belum ada data nilai yang disimpan</p>
+                        <p class="text-xs mt-1">Pindai lembar jawaban siswa lalu tekan tombol "Simpan ke Rekap".</p>
+                    </div>`;
+                return;
+            }
+
+            // Tabel responsif yang nyaman di PC/Laptop sekaligus rapi di layar HP
+            container.innerHTML = `
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider">
+                                <th class="py-3 px-4 font-bold w-12">No</th>
+                                <th class="py-3 px-4 font-bold">Nama Siswa</th>
+                                <th class="py-3 px-4 font-bold text-center">Benar / Total</th>
+                                <th class="py-3 px-4 font-bold text-center">Nilai</th>
+                                <th class="py-3 px-4 font-bold text-center hidden sm:table-cell">Status</th>
+                                <th class="py-3 px-4 font-bold text-center hidden md:table-cell">Waktu</th>
+                                <th class="py-3 px-4 font-bold text-right w-16">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${studentRecords.map((rec, idx) => {
+                                const pass = rec.score >= kkm;
+                                return `
+                                <tr class="hover:bg-slate-50/80 transition">
+                                    <td class="py-3 px-4 font-semibold text-slate-400 tabular-nums">${count - idx}</td>
+                                    <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(rec.name)}</td>
+                                    <td class="py-3 px-4 text-center text-slate-600 tabular-nums">${rec.correct} / ${rec.total}</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="inline-block px-2.5 py-1 rounded-lg font-extrabold text-xs sm:text-sm tabular-nums ${
+                                            pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                                        }">${rec.score}</span>
+                                    </td>
+                                    <td class="py-3 px-4 text-center hidden sm:table-cell">
+                                        <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                            pass ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        }">${pass ? 'Tuntas' : 'Remedial'}</span>
+                                    </td>
+                                    <td class="py-3 px-4 text-center text-slate-400 text-xs hidden md:table-cell tabular-nums">${rec.time}</td>
+                                    <td class="py-3 px-4 text-right">
+                                        <button type="button" onclick="deleteRecord(${rec.id})" title="Hapus Baris"
+                                            class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+
+        function deleteRecord(id) {
+            studentRecords = studentRecords.filter(r => r.id !== id);
+            saveStateToStorage();
+            updateRecapUI();
+            showToast('Data siswa dihapus dari rekap.', 'info');
+        }
+
+        function copyRecapToClipboard() {
+            if (studentRecords.length === 0) {
+                showToast('Belum ada data nilai untuk disalin.', 'error');
+                return;
+            }
+
+            const title = document.getElementById('exam-title').value.trim() || 'Rekap Nilai';
+            let text = `*${title}*\n\n`;
+            studentRecords.slice().reverse().forEach((r, idx) => {
+                text += `${idx + 1}. ${r.name} : *${r.score}* (Benar ${r.correct}/${r.total})\n`;
+            });
+
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            showToast('Rekap nilai disalin! Siap ditempel ke WhatsApp atau dokumen.', 'success');
+        }
+
+        function exportRecapCSV() {
+            if (studentRecords.length === 0) {
+                showToast('Belum ada data nilai untuk diunduh.', 'error');
+                return;
+            }
+
+            const title = document.getElementById('exam-title').value.trim() || 'Rekap_Nilai';
+            const kkm = parseInt(document.getElementById('kkm-input').value, 10) || 75;
+            const rows = [
+                ['No', 'Nama Siswa', 'Benar', 'Salah', 'Total Soal', 'Nilai Akhir', 'Status KKM', 'Waktu Koreksi']
+            ];
+
+            studentRecords.slice().reverse().forEach((r, idx) => {
+                const wrong = r.wrong !== undefined ? r.wrong : (r.total - r.correct);
+                const status = r.score >= kkm ? 'Tuntas' : 'Remedial';
+                rows.push([
+                    idx + 1,
+                    `"${String(r.name).replace(/"/g, '""')}"`,
+                    r.correct,
+                    wrong,
+                    r.total,
+                    r.score,
+                    status,
+                    r.time
+                ]);
+            });
+
+            const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const safeFilename = title.replace(/[^a-zA-Z0-9_\-]/g, '_');
+
+            link.href = url;
+            link.setAttribute('download', `${safeFilename}_Rekap.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('File Excel (CSV) berhasil diunduh!', 'success');
+        }
+
+        // ==========================================
+        // RESET AMAN 2-KLIK (TANPA CONFIRM() BROWSER)
+        // ==========================================
+        function handleResetClick() {
+            const btnLabel = document.getElementById('reset-btn-label');
+            const btnEl = document.getElementById('btn-reset-all');
+
+            if (!isResetArmed) {
+                isResetArmed = true;
+                btnLabel.textContent = 'Klik Lagi Utk Hapus';
+                btnEl.classList.remove('bg-white/15');
+                btnEl.classList.add('bg-rose-600', 'border-rose-400');
+
+                if (resetConfirmTimeout) clearTimeout(resetConfirmTimeout);
+                resetConfirmTimeout = setTimeout(() => {
+                    isResetArmed = false;
+                    btnLabel.textContent = 'Reset';
+                    btnEl.classList.add('bg-white/15');
+                    btnEl.classList.remove('bg-rose-600', 'border-rose-400');
+                }, 3500);
+                return;
+            }
+
+            // Eksekusi reset
+            isResetArmed = false;
+            if (resetConfirmTimeout) clearTimeout(resetConfirmTimeout);
+            btnLabel.textContent = 'Reset';
+            btnEl.classList.add('bg-white/15');
+            btnEl.classList.remove('bg-rose-600', 'border-rose-400');
+
+            studentRecords = [];
+            resetCurrentScan();
+            saveStateToStorage();
+            updateRecapUI();
+            showToast('Seluruh data sesi berhasil direset.', 'info');
+        }
+
+        function escapeHtml(unsafe) {
+            return String(unsafe)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStateFromStorage();
+            updateKeyBadge();
+            syncExamMeta();
+            setupClipboardPaste();
+            updateRecapUI();
+        });
+    </script>
+</body>
+</html>
